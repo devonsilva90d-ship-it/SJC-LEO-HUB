@@ -572,6 +572,19 @@
     // Helpers
     // =========================================================================
 
+    function fixDriveImgUrl(url, fallbackId) {
+      const raw = String(url || '');
+      if (raw.startsWith('data:')) return raw;
+      let id = '';
+      const m1 = raw.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+      const m2 = raw.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+      if (m1) id = m1[1];
+      else if (m2) id = m2[1];
+      else if (fallbackId && !String(fallbackId).startsWith('ph-')) id = String(fallbackId);
+      if (id) return `https://drive.google.com/thumbnail?id=${id}&sz=w1000`;
+      return raw;
+    }
+
     function esc(str) {
       return String(str ?? '')
         .replace(/&/g, '&amp;')
@@ -781,9 +794,11 @@
 
     function computeStats() {
       const active = state.projects.filter(p => p.status !== 'Canceled');
-      const reportingProjects = active.filter(p => REPORT_QUEUE_STATUSES.includes(p.status));
+      const hasLoggedWork = p => (num(p.leoVolunteers) + num(p.nonMemberVolunteers) > 0) || num(p.peopleServed) > 0 || num(p.fundsSpent) > 0 || (Array.isArray(p.photos) && p.photos.length > 0);
+      const isPendingProject = p => p.status === 'Needs Details' || p.status === 'Ready to Submit' || ((p.status === 'Planned' || p.status === 'In Progress') && hasLoggedWork(p));
       const reported = active.filter(p => p.status === 'Reported on MyLEO' || p.status === 'Reported on Lion Portal');
-      const pending = active.filter(p => p.status === 'Needs Details' || p.status === 'Ready to Submit');
+      const pending = active.filter(isPendingProject);
+      const reportingProjects = active.filter(p => REPORT_QUEUE_STATUSES.includes(p.status) || isPendingProject(p));
       const planned = active.filter(p => p.status === 'Planned' || p.status === 'In Progress');
 
       const totalHours = reportingProjects.reduce((sum, p) => sum + calcVolunteerHours(p), 0);
@@ -818,7 +833,7 @@
       document.getElementById('sidebar-year-label').textContent = `${state.settings.district || 'Leo District'} • ${state.settings.leoYear || ''}`;
 
       const activeCount = state.projects.filter(p => p.status !== 'Canceled').length;
-      const pendingCount = state.projects.filter(p => p.status === 'Needs Details' || p.status === 'Ready to Submit').length;
+      const pendingCount = state.projects.filter(p => p.status !== 'Canceled' && (p.status === 'Needs Details' || p.status === 'Ready to Submit' || ((p.status === 'Planned' || p.status === 'In Progress') && ((num(p.leoVolunteers) + num(p.nonMemberVolunteers) > 0) || num(p.peopleServed) > 0 || num(p.fundsSpent) > 0 || (Array.isArray(p.photos) && p.photos.length > 0))))).length;
 
       const navLabels = {
         overview: { icon: 'layout-dashboard', text: 'Overview', badge: '' },
@@ -918,7 +933,7 @@
           <div class="card-surface rounded-xl overflow-hidden flex flex-col md:flex-row">
             <div class="md:w-5/12 relative bg-gradient-to-br from-leo-900 to-leo-700 min-h-[210px]">
               ${s.spotlight.photos?.length
-                ? `<img src="${esc(s.spotlight.photos[0].dataUrl)}" alt="${esc(s.spotlight.title)}" class="w-full h-full object-cover max-h-72 md:max-h-none cursor-pointer" data-lightbox-src="${esc(s.spotlight.photos[0].dataUrl)}" data-lightbox-cap="${esc(s.spotlight.title)}" />`
+                ? `<img src="${esc(fixDriveImgUrl(s.spotlight.photos[0].dataUrl, s.spotlight.photos[0].id))}" alt="${esc(s.spotlight.title)}" class="w-full h-full object-cover max-h-72 md:max-h-none cursor-pointer" data-lightbox-src="${esc(fixDriveImgUrl(s.spotlight.photos[0].dataUrl, s.spotlight.photos[0].id))}" data-lightbox-cap="${esc(s.spotlight.title)}" />`
                 : `<div class="w-full h-full flex flex-col items-center justify-center text-white/80 p-6"><i data-lucide="sparkles" class="w-9 h-9 mb-2"></i><div class="text-xs">Add a photo to feature here</div></div>`}
               <span class="absolute top-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-steel-ink/90 text-gold-400 text-[11px] font-bold">
                 <i data-lucide="star" class="w-3 h-3"></i> Project Spotlight
@@ -1163,7 +1178,7 @@
                   <article class="card-surface rounded-xl overflow-hidden flex flex-col transition ${isMine ? 'border-leo-600 dark:border-leo-400 ring-2 ring-leo-100 dark:ring-leo-500/20' : 'hover:border-leo-400 dark:hover:border-leo-500/60'}">
                     ${p.photos?.length ? `
                       <div class="h-36 bg-slate-100 dark:bg-midnight-elev overflow-hidden relative">
-                        <img src="${esc(p.photos[0].dataUrl)}" alt="${esc(p.title)}" class="w-full h-full object-cover" />
+                        <img src="${esc(fixDriveImgUrl(p.photos[0].dataUrl, p.photos[0].id))}" alt="${esc(p.title)}" class="w-full h-full object-cover" loading="lazy" />
                         ${p.photos.length > 1 ? `<span class="absolute bottom-2 right-2 text-[10px] font-bold bg-slate-950/75 text-white px-2 py-0.5 rounded">+${p.photos.length - 1}</span>` : ''}
                       </div>` : ''}
                     <div class="p-4 flex-1 flex flex-col justify-between gap-3">
@@ -1219,14 +1234,20 @@
     // =========================================================================
 
     function renderReporting() {
-      const queue = state.projects.filter(p => REPORT_QUEUE_STATUSES.includes(p.status));
-      const filtered = queue.filter(p => ui.reportingFilter === 'All' || p.status === ui.reportingFilter);
+      const hasLoggedWork = p => (num(p.leoVolunteers) + num(p.nonMemberVolunteers) > 0) || num(p.peopleServed) > 0 || num(p.fundsSpent) > 0 || (Array.isArray(p.photos) && p.photos.length > 0);
+      const isPendingQueue = p => p.status === 'Needs Details' || p.status === 'Ready to Submit' || ((p.status === 'Planned' || p.status === 'In Progress') && hasLoggedWork(p));
+      const queue = state.projects.filter(p => p.status !== 'Canceled' && (REPORT_QUEUE_STATUSES.includes(p.status) || isPendingQueue(p)));
+      const filtered = queue.filter(p => {
+        if (ui.reportingFilter === 'All') return true;
+        if (ui.reportingFilter === 'Needs Details') return p.status === 'Needs Details' || ((p.status === 'Planned' || p.status === 'In Progress') && hasLoggedWork(p));
+        return p.status === ui.reportingFilter;
+      });
 
       return `
         <div class="space-y-4">
           <div class="flex flex-wrap items-center gap-2">
             ${['All', ...REPORT_QUEUE_STATUSES].map(st => {
-              const count = st === 'All' ? queue.length : queue.filter(p => p.status === st).length;
+              const count = st === 'All' ? queue.length : (st === 'Needs Details' ? queue.filter(p => p.status === 'Needs Details' || ((p.status === 'Planned' || p.status === 'In Progress') && hasLoggedWork(p))).length : queue.filter(p => p.status === st).length);
               const active = ui.reportingFilter === st;
               return `<button type="button" data-rep-filter="${esc(st)}" class="press px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${active ? 'bg-leo-700 dark:bg-leo-500 text-white border-leo-700 dark:border-leo-500' : 'card-surface text-slate-600 dark:text-slate-300 hover:border-leo-400'}">
                 ${esc(st)} <span class="ml-1 tabular opacity-75">(${count})</span>
@@ -1276,7 +1297,7 @@
                         <button type="button" data-copy-nudge="${esc(p.id)}" class="press px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition">
                           WhatsApp Nudge
                         </button>` : ''}
-                      ${isAdmin() && (p.status === 'Ready to Submit' || p.status === 'Needs Details') ? `
+                      ${isAdmin() && p.status !== 'Reported on MyLEO' && p.status !== 'Reported on Lion Portal' ? `
                         <button type="button" data-mark-reported="${esc(p.id)}" class="press px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">
                           Mark Reported
                         </button>` : ''}
@@ -1626,7 +1647,7 @@
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 ${photos.map(ph => `
                   <div class="card-surface rounded-lg overflow-hidden">
-                    <img src="${esc(ph.dataUrl)}" alt="${esc(ph.caption || p.title)}" class="w-full h-44 object-cover cursor-pointer" data-lightbox-src="${esc(ph.dataUrl)}" data-lightbox-cap="${esc(ph.caption || p.title)}" />
+                    <img src="${esc(fixDriveImgUrl(ph.dataUrl, ph.id))}" alt="${esc(ph.caption || p.title)}" class="w-full h-44 object-cover cursor-pointer" data-lightbox-src="${esc(fixDriveImgUrl(ph.dataUrl, ph.id))}" data-lightbox-cap="${esc(ph.caption || p.title)}" />
                     <div class="px-3 py-2 flex items-center justify-between gap-2">
                       <span class="text-[11px] text-slate-600 dark:text-slate-300 truncate">${esc(ph.caption || 'Project photo')}</span>
                       ${editable ? `<button type="button" data-delete-photo="${esc(ph.id)}" class="text-rose-500 hover:text-rose-700 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
