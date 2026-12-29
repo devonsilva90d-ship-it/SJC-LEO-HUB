@@ -2,15 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="robots" content="noindex, nofollow" />
-  <meta name="application-name" content="SJC Leo Hub" />
-  <meta name="apple-mobile-web-app-title" content="SJC Leo Hub" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#1D4ED8" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231D4ED8'/%3E%3Ccircle cx='32' cy='26' r='11' fill='none' stroke='%23FFFFFF' stroke-width='4'/%3E%3Cpath d='M25 36l-3 14 10-5 10 5-3-14' fill='none' stroke='%23FBBF24' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Leo Club of St. Joseph's College — Secretary Hub</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -153,13 +145,13 @@
           <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
           <span id="mode-badge-title">Local Prototype</span>
         </div>
-        <p class="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">Connected to Google Sheets & Google Drive for live saving.</p>
+        <p class="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">Auto-saves locally. Connect Google Sheets via Code.gs to sync live.</p>
       </div>
     </div>
   </aside>
 
   <!-- Main Content Shell -->
-  <div class="flex-1 lg:pl-64 flex flex-col min-h-screen" style="padding-bottom: max(3rem, env(safe-area-inset-bottom));">
+  <div class="flex-1 lg:pl-64 flex flex-col min-h-screen pb-10">
 
     <!-- Clean Sticky Header -->
     <header class="sticky top-0 z-20 bg-white/95 dark:bg-midnight-card/95 backdrop-blur border-b border-steel-border dark:border-midnight-border transition-colors">
@@ -260,18 +252,15 @@
     // Leave apiUrl empty to test locally in your browser.
     // =========================================================================
     const LIVE_CONFIG = {
-      apiUrl: 'https://script.google.com/macros/s/AKfycbxe6Pg0EEddzWWYdhzIUgxS6_uW6VZOqMd7V5NwUmTFNEhHkeGPIdkuL9syc4rw-oARbA/exec',
+      apiUrl: '', // Paste your Google Apps Script Web App URL here
+      secretaryKey: 'sjc-sec-change-me-2026',
       viewerKey: 'sjc-view-change-me-2026',
-      // Security: secretaryKey is intentionally NOT stored in this public file.
-      // It lives only inside your private Google Apps Script (Code.gs) and your secret bookmark link.
     };
 
     const urlParams = new URLSearchParams(window.location.search);
-    const requestedRole = (urlParams.get('role') || 'viewer').toLowerCase();
-    const providedKey = urlParams.get('key') || '';
     const liveAuth = {
-      role: (requestedRole === 'secretary' || requestedRole === 'chair') && providedKey ? requestedRole : 'viewer',
-      key: (requestedRole === 'secretary' || requestedRole === 'chair') && providedKey ? providedKey : LIVE_CONFIG.viewerKey,
+      role: urlParams.get('role') || 'secretary',
+      key: urlParams.get('key') || LIVE_CONFIG.secretaryKey,
       projectId: urlParams.get('project') || '',
     };
     const isLiveMode = Boolean((LIVE_CONFIG.apiUrl || '').trim());
@@ -295,12 +284,12 @@
 
     function buildLiveShareUrl(role, project) {
       const base = window.location.origin + window.location.pathname;
-      if (role === 'viewer') return base; // Clean link opens Read-Only View directly!
+      if (role === 'viewer') return `${base}?role=viewer&key=${encodeURIComponent(LIVE_CONFIG.viewerKey)}`;
       if (role === 'chair' && project) {
         const ck = project.chairKey || (project.id + '-edit');
         return `${base}?role=chair&project=${encodeURIComponent(project.id)}&key=${encodeURIComponent(ck)}`;
       }
-      return `${base}?role=secretary&key=${encodeURIComponent(liveAuth.key)}`;
+      return `${base}?role=secretary&key=${encodeURIComponent(LIVE_CONFIG.secretaryKey)}`;
     }
 
     const STORAGE_KEY = 'leo_secretary_hub_v2';
@@ -558,7 +547,7 @@
     let ui = {
       activeTab: 'overview',
       overviewView: 'home', // 'home' | 'spotlight' | 'milestones' | 'avenues'
-      role: isLiveMode ? liveAuth.role : 'secretary', // Defaults safely to viewer when live
+      role: 'secretary', // 'secretary' | 'viewer' | 'chair'
       chairProjectId: state.projects[2]?.id || state.projects[0]?.id || '',
       projectSearch: '',
       projectStatusFilter: 'All',
@@ -571,19 +560,6 @@
     // =========================================================================
     // Helpers
     // =========================================================================
-
-    function fixDriveImgUrl(url, fallbackId) {
-      const raw = String(url || '');
-      if (raw.startsWith('data:')) return raw;
-      let id = '';
-      const m1 = raw.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
-      const m2 = raw.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
-      if (m1) id = m1[1];
-      else if (m2) id = m2[1];
-      else if (fallbackId && !String(fallbackId).startsWith('ph-')) id = String(fallbackId);
-      if (id) return `https://drive.google.com/thumbnail?id=${id}&sz=w1000`;
-      return raw;
-    }
 
     function esc(str) {
       return String(str ?? '')
@@ -794,11 +770,9 @@
 
     function computeStats() {
       const active = state.projects.filter(p => p.status !== 'Canceled');
-      const hasLoggedWork = p => (num(p.leoVolunteers) + num(p.nonMemberVolunteers) > 0) || num(p.peopleServed) > 0 || num(p.fundsSpent) > 0 || (Array.isArray(p.photos) && p.photos.length > 0);
-      const isPendingProject = p => p.status === 'Needs Details' || p.status === 'Ready to Submit' || ((p.status === 'Planned' || p.status === 'In Progress') && hasLoggedWork(p));
+      const reportingProjects = active.filter(p => REPORT_QUEUE_STATUSES.includes(p.status));
       const reported = active.filter(p => p.status === 'Reported on MyLEO' || p.status === 'Reported on Lion Portal');
-      const pending = active.filter(isPendingProject);
-      const reportingProjects = active.filter(p => REPORT_QUEUE_STATUSES.includes(p.status) || isPendingProject(p));
+      const pending = active.filter(p => p.status === 'Needs Details' || p.status === 'Ready to Submit');
       const planned = active.filter(p => p.status === 'Planned' || p.status === 'In Progress');
 
       const totalHours = reportingProjects.reduce((sum, p) => sum + calcVolunteerHours(p), 0);
@@ -833,7 +807,7 @@
       document.getElementById('sidebar-year-label').textContent = `${state.settings.district || 'Leo District'} • ${state.settings.leoYear || ''}`;
 
       const activeCount = state.projects.filter(p => p.status !== 'Canceled').length;
-      const pendingCount = state.projects.filter(p => p.status !== 'Canceled' && (p.status === 'Needs Details' || p.status === 'Ready to Submit' || ((p.status === 'Planned' || p.status === 'In Progress') && ((num(p.leoVolunteers) + num(p.nonMemberVolunteers) > 0) || num(p.peopleServed) > 0 || num(p.fundsSpent) > 0 || (Array.isArray(p.photos) && p.photos.length > 0))))).length;
+      const pendingCount = state.projects.filter(p => p.status === 'Needs Details' || p.status === 'Ready to Submit').length;
 
       const navLabels = {
         overview: { icon: 'layout-dashboard', text: 'Overview', badge: '' },
@@ -878,12 +852,8 @@
       const banner = document.getElementById('role-banner');
       const bannerText = document.getElementById('role-banner-text');
       if (ui.role === 'viewer') {
-        if (isLiveMode && liveAuth.role === 'viewer') {
-          banner.classList.add('hidden');
-        } else {
-          banner.classList.remove('hidden');
-          bannerText.textContent = 'President / Teacher-in-Charge View — Read-only access to all club records.';
-        }
+        banner.classList.remove('hidden');
+        bannerText.textContent = 'President / Teacher-in-Charge View — Read-only access to all club records.';
       } else if (ui.role === 'chair') {
         const p = state.projects.find(x => x.id === ui.chairProjectId);
         banner.classList.remove('hidden');
@@ -933,7 +903,7 @@
           <div class="card-surface rounded-xl overflow-hidden flex flex-col md:flex-row">
             <div class="md:w-5/12 relative bg-gradient-to-br from-leo-900 to-leo-700 min-h-[210px]">
               ${s.spotlight.photos?.length
-                ? `<img src="${esc(fixDriveImgUrl(s.spotlight.photos[0].dataUrl, s.spotlight.photos[0].id))}" alt="${esc(s.spotlight.title)}" class="w-full h-full object-cover max-h-72 md:max-h-none cursor-pointer" data-lightbox-src="${esc(fixDriveImgUrl(s.spotlight.photos[0].dataUrl, s.spotlight.photos[0].id))}" data-lightbox-cap="${esc(s.spotlight.title)}" />`
+                ? `<img src="${esc(s.spotlight.photos[0].dataUrl)}" alt="${esc(s.spotlight.title)}" class="w-full h-full object-cover max-h-72 md:max-h-none cursor-pointer" data-lightbox-src="${esc(s.spotlight.photos[0].dataUrl)}" data-lightbox-cap="${esc(s.spotlight.title)}" />`
                 : `<div class="w-full h-full flex flex-col items-center justify-center text-white/80 p-6"><i data-lucide="sparkles" class="w-9 h-9 mb-2"></i><div class="text-xs">Add a photo to feature here</div></div>`}
               <span class="absolute top-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-steel-ink/90 text-gold-400 text-[11px] font-bold">
                 <i data-lucide="star" class="w-3 h-3"></i> Project Spotlight
@@ -1178,7 +1148,7 @@
                   <article class="card-surface rounded-xl overflow-hidden flex flex-col transition ${isMine ? 'border-leo-600 dark:border-leo-400 ring-2 ring-leo-100 dark:ring-leo-500/20' : 'hover:border-leo-400 dark:hover:border-leo-500/60'}">
                     ${p.photos?.length ? `
                       <div class="h-36 bg-slate-100 dark:bg-midnight-elev overflow-hidden relative">
-                        <img src="${esc(fixDriveImgUrl(p.photos[0].dataUrl, p.photos[0].id))}" alt="${esc(p.title)}" class="w-full h-full object-cover" loading="lazy" />
+                        <img src="${esc(p.photos[0].dataUrl)}" alt="${esc(p.title)}" class="w-full h-full object-cover" />
                         ${p.photos.length > 1 ? `<span class="absolute bottom-2 right-2 text-[10px] font-bold bg-slate-950/75 text-white px-2 py-0.5 rounded">+${p.photos.length - 1}</span>` : ''}
                       </div>` : ''}
                     <div class="p-4 flex-1 flex flex-col justify-between gap-3">
@@ -1234,20 +1204,14 @@
     // =========================================================================
 
     function renderReporting() {
-      const hasLoggedWork = p => (num(p.leoVolunteers) + num(p.nonMemberVolunteers) > 0) || num(p.peopleServed) > 0 || num(p.fundsSpent) > 0 || (Array.isArray(p.photos) && p.photos.length > 0);
-      const isPendingQueue = p => p.status === 'Needs Details' || p.status === 'Ready to Submit' || ((p.status === 'Planned' || p.status === 'In Progress') && hasLoggedWork(p));
-      const queue = state.projects.filter(p => p.status !== 'Canceled' && (REPORT_QUEUE_STATUSES.includes(p.status) || isPendingQueue(p)));
-      const filtered = queue.filter(p => {
-        if (ui.reportingFilter === 'All') return true;
-        if (ui.reportingFilter === 'Needs Details') return p.status === 'Needs Details' || ((p.status === 'Planned' || p.status === 'In Progress') && hasLoggedWork(p));
-        return p.status === ui.reportingFilter;
-      });
+      const queue = state.projects.filter(p => REPORT_QUEUE_STATUSES.includes(p.status));
+      const filtered = queue.filter(p => ui.reportingFilter === 'All' || p.status === ui.reportingFilter);
 
       return `
         <div class="space-y-4">
           <div class="flex flex-wrap items-center gap-2">
             ${['All', ...REPORT_QUEUE_STATUSES].map(st => {
-              const count = st === 'All' ? queue.length : (st === 'Needs Details' ? queue.filter(p => p.status === 'Needs Details' || ((p.status === 'Planned' || p.status === 'In Progress') && hasLoggedWork(p))).length : queue.filter(p => p.status === st).length);
+              const count = st === 'All' ? queue.length : queue.filter(p => p.status === st).length;
               const active = ui.reportingFilter === st;
               return `<button type="button" data-rep-filter="${esc(st)}" class="press px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${active ? 'bg-leo-700 dark:bg-leo-500 text-white border-leo-700 dark:border-leo-500' : 'card-surface text-slate-600 dark:text-slate-300 hover:border-leo-400'}">
                 ${esc(st)} <span class="ml-1 tabular opacity-75">(${count})</span>
@@ -1297,7 +1261,7 @@
                         <button type="button" data-copy-nudge="${esc(p.id)}" class="press px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition">
                           WhatsApp Nudge
                         </button>` : ''}
-                      ${isAdmin() && p.status !== 'Reported on MyLEO' && p.status !== 'Reported on Lion Portal' ? `
+                      ${isAdmin() && (p.status === 'Ready to Submit' || p.status === 'Needs Details') ? `
                         <button type="button" data-mark-reported="${esc(p.id)}" class="press px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">
                           Mark Reported
                         </button>` : ''}
@@ -1416,11 +1380,10 @@
           </div>
 
           <div class="lg:col-span-5 space-y-5">
-            <!-- Role Preview Switcher (Secretary only in live mode) -->
-            <div class="${isLiveMode && liveAuth.role !== 'secretary' ? 'hidden' : ''} card-surface rounded-xl p-5 space-y-3">
+            <!-- Role Preview Switcher -->
+            <div class="card-surface rounded-xl p-5 space-y-3">
               <div>
-                <h2 class="text-sm font-bold text-steel-ink dark:text-white">${isLiveMode && liveAuth.role === 'secretary' ? 'Live Share Links' : 'Preview Shared Link Views'}</h2>
-                ${isLiveMode && liveAuth.role === 'secretary' ? `<button type="button" id="copy-tic-live-link" class="press mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-leo-700 hover:bg-leo-800 dark:bg-leo-500 text-white"><i data-lucide="share-2" class="w-3.5 h-3.5"></i>Copy TIC Read-Only Link</button>` : ''}
+                <h2 class="text-sm font-bold text-steel-ink dark:text-white">Preview Shared Link Views</h2>
                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Demo only — when live, each person opens their own link directly.</p>
               </div>
               <div class="space-y-2">
@@ -1647,7 +1610,7 @@
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 ${photos.map(ph => `
                   <div class="card-surface rounded-lg overflow-hidden">
-                    <img src="${esc(fixDriveImgUrl(ph.dataUrl, ph.id))}" alt="${esc(ph.caption || p.title)}" class="w-full h-44 object-cover cursor-pointer" data-lightbox-src="${esc(fixDriveImgUrl(ph.dataUrl, ph.id))}" data-lightbox-cap="${esc(ph.caption || p.title)}" />
+                    <img src="${esc(ph.dataUrl)}" alt="${esc(ph.caption || p.title)}" class="w-full h-44 object-cover cursor-pointer" data-lightbox-src="${esc(ph.dataUrl)}" data-lightbox-cap="${esc(ph.caption || p.title)}" />
                     <div class="px-3 py-2 flex items-center justify-between gap-2">
                       <span class="text-[11px] text-slate-600 dark:text-slate-300 truncate">${esc(ph.caption || 'Project photo')}</span>
                       ${editable ? `<button type="button" data-delete-photo="${esc(ph.id)}" class="text-rose-500 hover:text-rose-700 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
@@ -1814,7 +1777,6 @@
       document.getElementById('drawer-lock-btn')?.addEventListener('click', () => {
         p.locked = !p.locked;
         saveState();
-        if (isLiveMode) apiPost('save_project', { project: p }).catch(() => showToast('Sync warning', 'amber'));
         render();
         renderDrawer();
         showToast(p.locked ? 'Report approved & locked' : 'Report unlocked for editing', p.locked ? 'green' : 'blue');
@@ -1824,7 +1786,6 @@
         showConfirmModal('Delete Project', `Remove "${p.title}" from the hub?`, 'Delete', () => {
           state.projects = state.projects.filter(x => x.id !== p.id);
           saveState();
-          if (isLiveMode) apiPost('delete_project', { projectId: p.id }).catch(() => {});
           closeProjectDrawer();
           render();
           showToast('Project deleted', 'rose');
@@ -1837,22 +1798,10 @@
           try {
             const dataUrl = await compressImageFile(f);
             p.photos = p.photos || [];
-            const caption = f.name.replace(/\.[^.]+$/, '');
-            if (isLiveMode) {
-              const up = await apiPost('upload_photo', { projectId: p.id, dataUrl, filename: f.name, caption });
-              if (up && up.ok && up.dataUrl) {
-                p.photos.push({ id: up.id || ('ph-' + Date.now()), dataUrl: up.dataUrl, driveLink: up.driveLink || '', caption });
-              } else {
-                p.photos.push({ id: 'ph-' + Date.now(), dataUrl, caption });
-              }
-            } else {
-              p.photos.push({ id: 'ph-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), dataUrl, caption });
-            }
+            p.photos.push({ id: 'ph-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), dataUrl, caption: f.name.replace(/\.[^.]+$/, '') });
           } catch (err) { showToast('Could not read image.', 'amber'); }
         }
-        saveState();
-        if (isLiveMode) apiPost('save_project', { project: p }).catch(() => showToast('Sync warning', 'amber'));
-        render(); renderDrawer();
+        saveState(); render(); renderDrawer();
         showToast(`${files.length} photo(s) added`, 'green');
       });
 
@@ -1865,9 +1814,7 @@
       document.querySelectorAll('[data-delete-photo]').forEach(btn => {
         btn.addEventListener('click', () => {
           p.photos = (p.photos || []).filter(ph => ph.id !== btn.dataset.deletePhoto);
-          saveState();
-          if (isLiveMode) apiPost('save_project', { project: p }).catch(() => {});
-          render(); renderDrawer();
+          saveState(); render(); renderDrawer();
           showToast('Photo removed', 'blue');
         });
       });
@@ -1942,10 +1889,7 @@
           fundsRaised: 0, fundsSpent: 0, leoVolunteers: 0, nonMemberVolunteers: 0, hoursPerVolunteer: 0, peopleServed: 0,
           summary: '', secretaryNote: '', photoLink: '', photos: [], lastUpdatedBy: 'Secretary', updatedAt: todayISO()
         });
-        const _np = state.projects[0];
-        saveState();
-        if (isLiveMode) apiPost('save_project', { project: _np }).then(r => { if (r && r.ok && r.project) { Object.assign(_np, r.project); saveState(); } }).catch(() => showToast('Sync warning — saved locally', 'amber'));
-        closeModal(); ui.activeTab = 'projects'; render();
+        saveState(); closeModal(); ui.activeTab = 'projects'; render();
         showToast('Project added', 'green');
       });
     }
@@ -1981,15 +1925,12 @@
       document.getElementById('new-meeting-form').addEventListener('submit', e => {
         e.preventDefault();
         const f = e.target;
-        const _nm = {
+        state.meetings.unshift({
           id: 'mtg-' + Date.now(), title: f.title.value.trim(), type: f.type.value, date: f.date.value,
           leoCount: num(f.leoCount.value), lionCount: num(f.lionCount.value), guestCount: num(f.guestCount.value),
           notes: f.notes.value.trim(), docLink: f.docLink.value.trim(), reported: false
-        };
-        state.meetings.unshift(_nm);
-        saveState();
-        if (isLiveMode) apiPost('save_meeting', { meeting: _nm }).catch(() => {});
-        closeModal(); render();
+        });
+        saveState(); closeModal(); render();
         showToast('Meeting logged', 'green');
       });
     }
@@ -2070,9 +2011,7 @@
         const p = state.projects.find(x => x.id === el.dataset.completeProject);
         if (!p) return;
         p.status = 'Needs Details'; p.completedDate = p.completedDate || todayISO();
-        saveState();
-        if (isLiveMode) apiPost('save_project', { project: p }).catch(() => showToast('Sync warning', 'amber'));
-        render(); openProjectDrawer(p.id, 'details');
+        saveState(); render(); openProjectDrawer(p.id, 'details');
         showToast('Moved to MyLEO Queue', 'blue');
       }));
       document.querySelectorAll('[data-duplicate-project]').forEach(el => el.addEventListener('click', () => {
@@ -2084,9 +2023,7 @@
           peopleServed: 0, fundsRaised: 0, fundsSpent: 0, summary: '', photoLink: '', photos: [], lastUpdatedBy: 'Secretary', updatedAt: todayISO()
         };
         state.projects.unshift(copy);
-        saveState();
-        if (isLiveMode) apiPost('save_project', { project: copy }).then(r => { if (r && r.ok && r.project) { Object.assign(copy, r.project); saveState(); } }).catch(() => {});
-        render();
+        saveState(); render();
         showToast('Project duplicated as template', 'green');
       }));
       document.querySelectorAll('[data-share-chair]').forEach(el => el.addEventListener('click', () => showShareChairModal(el.dataset.shareChair)));
@@ -2098,9 +2035,7 @@
         const p = state.projects.find(x => x.id === el.dataset.markReported);
         if (!p) return;
         p.status = 'Reported on MyLEO';
-        saveState();
-        if (isLiveMode) apiPost('save_project', { project: p }).catch(() => showToast('Sync warning', 'amber'));
-        render(); celebrate();
+        saveState(); render(); celebrate();
         showToast(`"${p.title}" reported on MyLEO!`, 'green');
       }));
       document.querySelectorAll('[data-rep-filter]').forEach(el => el.addEventListener('click', () => { ui.reportingFilter = el.dataset.repFilter; render(); }));
@@ -2117,9 +2052,7 @@
       document.querySelectorAll('[data-toggle-meeting]').forEach(el => el.addEventListener('click', () => {
         const m = state.meetings.find(x => x.id === el.dataset.toggleMeeting);
         if (!m) return;
-        m.reported = !m.reported; saveState();
-        if (isLiveMode) apiPost('save_meeting', { meeting: m }).catch(() => {});
-        render();
+        m.reported = !m.reported; saveState(); render();
         showToast(m.reported ? 'Meeting reported' : 'Marked pending', m.reported ? 'green' : 'blue');
       }));
       document.querySelectorAll('[data-delete-meeting]').forEach(el => el.addEventListener('click', () => {
@@ -2127,9 +2060,7 @@
         if (!m) return;
         showConfirmModal('Delete Meeting', `Remove "${m.title}"?`, 'Delete', () => {
           state.meetings = state.meetings.filter(x => x.id !== m.id);
-          saveState();
-          if (isLiveMode) apiPost('delete_meeting', { meetingId: m.id }).catch(() => {});
-          render(); showToast('Meeting deleted', 'rose');
+          saveState(); render(); showToast('Meeting deleted', 'rose');
         });
       }));
 
@@ -2140,9 +2071,7 @@
         state.settings.leoYear = document.getElementById('set-year').value.trim();
         state.settings.currency = (document.getElementById('set-currency').value.trim() || 'LKR').toUpperCase();
         state.settings.deadlineDay = Math.max(1, Math.min(28, num(document.getElementById('set-deadline').value) || 5));
-        saveState();
-        if (isLiveMode) apiPost('save_settings', { settings: state.settings }).catch(() => showToast('Sync warning', 'amber'));
-        render(); showToast('Settings saved', 'green');
+        saveState(); render(); showToast('Settings saved', 'green');
       });
 
       document.querySelectorAll('[data-role]').forEach(btn => btn.addEventListener('click', () => {
@@ -2155,7 +2084,6 @@
         if (ui.role === 'chair') render();
       });
 
-      document.getElementById('copy-tic-live-link')?.addEventListener('click', () => copyText(buildLiveShareUrl('viewer'), 'TIC read-only link copied!'));
       document.getElementById('btn-export-csv')?.addEventListener('click', exportCSV);
       document.getElementById('btn-export-json')?.addEventListener('click', exportJSON);
       document.getElementById('btn-import-json')?.addEventListener('click', () => document.getElementById('import-json-input').click());
@@ -2216,11 +2144,7 @@
           render();
           showToast('Synced with Google Sheets', 'green');
         } else {
-          ui.role = 'viewer';
-          liveAuth.role = 'viewer';
-          liveAuth.key = LIVE_CONFIG.viewerKey;
-          render();
-          showToast('Invalid edit link — opened in Read-Only View.', 'amber');
+          showToast((res && res.error) || 'Check your live link key', 'rose');
         }
       }).catch(() => showToast('Offline — showing last saved data', 'amber'));
     }
